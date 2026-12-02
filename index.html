@@ -1,0 +1,1120 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>MATH survivor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 장난스럽고 또렷한 교실 게임
+   IDEA: 조용한 동네 골목에서 벌어지는 생존전 — 괴물 vs 문구류 무기
+   PICTURE: 화면 전체가 게임 캔버스(위에서 본 동네), 캐릭터와 몬스터는 굵은 외곽선 스티커
+   COLOUR and TYPE: 공책 미색 바탕, 파란 모눈, 연필 노랑 + 빨강 강조 / Jua + Gowun Dodum
+   LAYOUT: 캔버스 꽉 채움, 상단 EXP 바와 HUD, 하단 보유 능력, 중앙 카드 오버레이 */
+:root{color-scheme:light;--ink:#1d2740;--paper:#fbf8ef;--blue:#3d6fd9;--red:#e5484d;--yellow:#ffc93c}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#c9c4bb;color:var(--ink);font:16px/1.5 "Gowun Dodum",system-ui,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none}
+canvas{position:fixed;inset:0;display:block}
+#hud{position:fixed;inset:0 0 auto 0;padding:env(safe-area-inset-top) 12px 0;pointer-events:none}
+#exp{height:18px;margin-top:8px;border:2.5px solid var(--ink);border-radius:9px;background:#fff;overflow:hidden;position:relative}
+#expFill{height:100%;width:0;background:var(--blue);transition:width .15s}
+#expTxt{position:absolute;inset:0;font:13px/13px "Jua";text-align:center;color:var(--ink);text-shadow:0 0 3px #fff,0 0 3px #fff}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;font-family:"Jua",sans-serif;font-size:18px}
+.chip{background:#fff;border:2.5px solid var(--ink);border-radius:10px;padding:2px 10px;white-space:nowrap}
+#hpWrap{width:min(200px,34vw);height:16px;border:2.5px solid var(--ink);border-radius:8px;background:#fff;overflow:hidden}
+#hpFill{height:100%;width:100%;background:var(--red);transition:width .12s}
+#pauseBtn{pointer-events:auto;font:18px "Jua";min-width:44px;min-height:44px;border:2.5px solid var(--ink);border-radius:10px;background:#fff;color:var(--ink);cursor:pointer}
+#owned{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:6px;pointer-events:none}
+.own{display:flex;align-items:center;gap:4px;background:#fff;border:2px solid var(--ink);border-radius:9px;padding:2px 7px 2px 3px;font:13px "Jua"}
+.badge{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:7px;border:2px solid var(--ink);font:13px "Jua";flex:none}
+.badge.active{background:var(--yellow)}.badge.passive{background:#bcd0ff}.badge.heal{background:#ffb3b5}
+#ov{position:fixed;inset:0;display:grid;place-items:center;background:rgba(29,39,64,.5);padding:16px;overflow:auto}
+#ov[hidden]{display:none}
+.panel{background:var(--paper);border:3px solid var(--ink);border-radius:18px;box-shadow:6px 6px 0 var(--ink);padding:22px 20px;max-width:440px;width:100%;text-align:center}
+.panel h1{font:42px/1.05 "Jua",sans-serif;margin:0 0 6px}
+.panel h1 b{color:var(--red);font-weight:400}
+.panel p{margin:6px 0}
+.keys{font-size:14px;opacity:.85}
+.btn{margin-top:16px;font:22px "Jua";padding:10px 28px;min-height:48px;border:3px solid var(--ink);border-radius:12px;background:var(--yellow);color:var(--ink);box-shadow:3px 3px 0 var(--ink);cursor:pointer}
+button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.stat{display:flex;justify-content:center;gap:18px;font:20px "Jua";margin-top:8px;flex-wrap:wrap}
+.tag{display:inline-block;font:13px "Jua";background:var(--ink);color:#fff;border-radius:6px;padding:1px 8px;margin-bottom:8px}
+.cards{display:grid;gap:10px;margin-top:12px;text-align:left}
+.card{display:grid;grid-template-columns:48px minmax(0,1fr);gap:4px 12px;align-items:center;width:100%;padding:12px;border:3px solid var(--ink);border-radius:14px;background:#fff;color:var(--ink);font:15px/1.4 "Gowun Dodum",sans-serif;text-align:left;cursor:pointer;box-shadow:3px 3px 0 var(--ink);transition:transform .08s}
+.card:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--ink)}
+.card .badge{width:48px;height:48px;font-size:22px;border-radius:12px;grid-row:span 2}
+.card .nm{font:19px "Jua";display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.card .lv{font:13px "Jua";color:var(--red);white-space:nowrap}
+.card .kind{font:12px "Jua";opacity:.6}
+.note{font-size:13px;opacity:.65;margin-top:10px}
+.badge.evo{background:linear-gradient(#ffe27a,#f0b429)}
+.card.evo{background:#fff4cc;border-color:#b7791f;box-shadow:3px 3px 0 #b7791f}
+.card .pair{font:12px "Jua";color:var(--blue)}
+.pick{display:inline-flex;align-items:center;gap:8px;font:16px "Jua";margin:2px 0 10px}
+.qtext{font-size:18px;line-height:1.6;margin:4px 0 6px}
+.ex{font:28px/1.4 "Jua",sans-serif;margin:10px 0 4px;white-space:nowrap;overflow-x:auto}
+.fr{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;line-height:1.05;margin:0 3px;font-size:.92em}
+.fr span:first-child{border-bottom:2px solid currentColor;padding:0 3px 1px}
+.fr span:last-child{padding-top:1px}
+.fig{display:block;width:min(260px,100%);height:auto;margin:6px auto 0}
+.tb{margin:10px auto 0;border-collapse:collapse;font:17px "Jua"}
+.tb th,.tb td{border:2px solid var(--ink);padding:3px 12px;text-align:center}
+.tb th{background:#bcd0ff}
+.choices{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:14px}
+.ch{min-height:58px;padding:8px;border:3px solid var(--ink);border-radius:12px;background:#fff;color:var(--ink);font:20px/1.3 "Jua",sans-serif;cursor:pointer;box-shadow:3px 3px 0 var(--ink)}
+.ch:disabled{cursor:default}
+.ch.ok{background:#c9f2c7;border-color:#23863a}
+.ch.no{background:#ffd3d5;border-color:var(--red)}
+.ch .num{font-size:12px;opacity:.45;display:block}
+.fb{margin-top:14px;padding:12px;border-radius:12px;text-align:left;font-size:15px;line-height:1.6}
+.fb.ok{background:#e3f7e1}.fb.no{background:#ffe8e9}
+.fb b{font:20px "Jua";display:block;margin-bottom:2px}
+.fb .exp{background:#fff;border-radius:8px;padding:6px 10px;margin-top:6px}
+.btns{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.btn.sub{background:#fff}
+.units{width:100%;margin-top:12px;border-collapse:collapse;font-size:14px;text-align:left}
+.units td{padding:4px 6px;border-bottom:1px dashed rgba(29,39,64,.3)}
+.units td:last-child{text-align:right;white-space:nowrap;font-family:"Jua"}
+@media (max-width:380px){.ex{font-size:24px}.ch{font-size:18px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud">
+  <div id="exp"><div id="expFill"></div><div id="expTxt">Lv.1</div></div>
+  <div class="row">
+    <div style="display:flex;align-items:center;gap:8px"><span class="chip">HP</span><div id="hpWrap"><div id="hpFill"></div></div></div>
+    <span class="chip" id="timeTxt">00:00</span>
+    <span class="chip" id="killTxt">처치 0</span>
+    <button id="pauseBtn" aria-label="일시정지">II</button>
+  </div>
+  <div class="row" style="justify-content:flex-start;font-size:13px;opacity:.7"><span id="dbg"></span></div>
+</div>
+<div id="owned"></div>
+
+<div id="ov">
+  <div class="panel" id="panel">
+    <span class="tag">3단계 · 수학 문제 & 진화</span>
+    <h1>MATH <b>survivor</b></h1>
+    <p>동네에 나타난 괴물들로부터 살아남아라!<br>주인공 <b>수리</b>와 함께 보석을 모아 레벨업하세요.</p>
+    <p class="keys">레벨업 카드를 고르면 <b>수학 문제</b>가 나와요. 맞혀야 능력을 얻어요!<br>무기와 짝꿍 강화를 모두 MAX로 만들면 <b>진화</b>!</p>
+    <p class="keys">PC: WASD / 방향키 이동 · 숫자키 1~4로 답 고르기 · P/Esc 일시정지<br>모바일: 화면을 누른 채 드래그해서 이동</p>
+    <button class="btn" id="startBtn">시작하기</button>
+  </div>
+</div>
+
+<script>
+{
+// ===================== 기본 설정 =====================
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+function resize(){
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  W = innerWidth; H = innerHeight;
+  cv.width = W * DPR; cv.height = H * DPR;
+  cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+addEventListener('resize', resize); resize();
+
+const MAX_LEVEL = 100, MAX_ABILITY_LV = 8, BOSS_EVERY = 120;   // 보스: 2분마다
+// 다음 레벨까지 필요한 경험치
+const expNeed = lv => Math.round(6 + (lv - 1) * 3.5 + Math.pow(lv - 1, 1.5) * 0.6);
+
+// ===================== 몬스터 =====================
+const ENEMY_TYPES = {
+  zero:  { name:'슬라임',    label:'0', r:15, hp:12, speed:68,  dmg:8,  color:'#5cc26b', from:0,  exp:1 },
+  minus: { name:'외눈 박쥐', label:'−', r:12, hp:7,  speed:118, dmg:6,  color:'#8b5cf6', from:20, exp:1 },
+  times: { name:'뿔 괴물',   label:'×', r:21, hp:40, speed:44,  dmg:15, color:'#e5484d', from:60, exp:4 },
+  boss:  { name:'대왕 괴물', label:'÷', r:36, hp:520, speed:54, dmg:25, color:'#4a2f78', from:Infinity, exp:0 },
+};
+
+// ===================== 능력 정의 =====================
+// pair: 3단계 진화 시스템에서 짝이 되는 패시브
+const ABILITIES = {
+  pencil: { type:'active', name:'연필 탄환', short:'연', pair:'sharpener',
+    stats:{ dmg:[10,12,12,15,15,18,18,22], count:[1,1,2,2,3,3,4,4], pierce:[0,0,0,1,1,1,2,2], cd:[.75,.75,.75,.75,.75,.75,.75,.64] },
+    desc:['가장 가까운 적에게 연필을 자동 발사','대미지 +2','발사 수 +1','대미지 +3, 관통 +1','발사 수 +1','대미지 +3','발사 수 +1, 관통 +1','대미지 +4, 쿨타임 -15%'],
+    evo:{ name:'샤프 연사', short:'샤', stats:{ dmg:26, count:5, pierce:4, cd:.38 }, desc:'연필이 샤프로 진화! 5발씩 빠르게 연사, 관통 4' } },
+  compass: { type:'active', name:'컴퍼스 원', short:'컴', pair:'magnifier',
+    stats:{ dmg:[4,6,6,8,8,10,10,14], radius:[55,55,63,63,72,72,83,92] },
+    desc:['내 주위에 원을 그려 닿은 적에게 지속 대미지','대미지 +2','범위 +15%','대미지 +2','범위 +15%','대미지 +2','범위 +15%','대미지 +4, 범위 +10%'],
+    evo:{ name:'황금 컴퍼스', short:'황', stats:{ dmg:22, radius:128 }, desc:'원이 크고 강해짐! 원 안의 괴물은 느려져요' } },
+  protractor: { type:'active', name:'각도기 회전', short:'각', pair:'shoes',
+    stats:{ dmg:[8,10,10,12,12,15,15,18], count:[1,1,2,2,3,3,4,5], spin:[3,3,3,3.4,3.4,3.8,3.8,4.2] },
+    desc:['각도기가 내 주위를 돌며 적을 벤다','대미지 +2','각도기 +1','대미지 +2, 회전 속도 증가','각도기 +1','대미지 +3, 회전 속도 증가','각도기 +1','대미지 +3, 각도기 +1, 회전 속도 증가'],
+    evo:{ name:'회오리 각도기', short:'회', stats:{ dmg:28, count:7, spin:5.2 }, desc:'각도기 7개가 더 넓고 빠르게 회전!' } },
+  shoes:     { type:'passive', name:'운동화',   short:'운', desc:Array(8).fill('이동 속도 +8%') },
+  milk:      { type:'passive', name:'우유',     short:'우', desc:Array(8).fill('최대 체력 +20 (그만큼 회복)') },
+  sharpener: { type:'passive', name:'연필깎이', short:'깎', desc:Array(8).fill('모든 무기 쿨타임 -7%') },
+  magnifier: { type:'passive', name:'돋보기',   short:'돋', desc:Array(8).fill('공격 범위 +10%, 보석 줍는 범위 +25%') },
+};
+const PAIR_OF = {}; for (const id in ABILITIES) if (ABILITIES[id].pair) PAIR_OF[ABILITIES[id].pair] = id;   // 패시브 → 짝 무기
+
+// ===================== 수학 문제 (초등 5학년 1학기) =====================
+const UNITS = ['자연수의 혼합 계산','약수와 배수','규칙과 대응','약분과 통분','분수의 덧셈과 뺄셈','다각형의 둘레와 넓이'];
+const rand = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+const pickOne = arr => arr[Math.floor(Math.random() * arr.length)];
+const shuffle = arr => { for (let i = arr.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; };
+const gcd = (a, b) => b ? gcd(b, a % b) : Math.abs(a);
+const lcm = (a, b) => a / gcd(a, b) * b;
+
+// 분수 도우미
+const fr = (n, d) => { const g = gcd(n, d) || 1; return { n:n / g, d:d / g }; };
+const fkey = f => f.n + '/' + f.d;
+const frac = (n, d) => `<span class="fr"><span>${n}</span><span>${d}</span></span>`;
+function fhtml(f){                      // 기약분수 → 정수 / 진분수 / 대분수
+  if (f.n % f.d === 0) return String(f.n / f.d);
+  const w = Math.floor(f.n / f.d), r = f.n % f.d;
+  return (w ? w : '') + frac(r, f.d);
+}
+const fadd = (a, b) => fr(a.n * b.d + b.n * a.d, a.d * b.d);
+const fsub = (a, b) => fr(a.n * b.d - b.n * a.d, a.d * b.d);
+
+// 정답 + 오답 후보 → 4지선다
+function choose4(ans, cands, key, fill){
+  const seen = new Set([key(ans)]), out = [];
+  for (const c of cands){
+    if (c == null) continue;
+    const k = key(c);
+    if (!seen.has(k)){ seen.add(k); out.push(c); }
+    if (out.length === 3) break;
+  }
+  for (let g = 0; out.length < 3 && g < 80; g++){
+    const c = fill(); const k = key(c);
+    if (!seen.has(k)){ seen.add(k); out.push(c); }
+  }
+  const list = shuffle([ans, ...out]);
+  return { list, ans:list.indexOf(ans) };
+}
+const okInt = v => Number.isInteger(v) && v > 0;
+function numQ(ans, cands, suffix = ''){
+  const c = choose4(ans, cands.filter(okInt), String, () => Math.max(1, ans + rand(-9, 9)));
+  return { choices:c.list.map(v => v + suffix), ans:c.ans };
+}
+function fracQ(ans, cands, raw = false){
+  const key = raw ? (f => f.n + ':' + f.d) : fkey;
+  const c = choose4(ans, cands.filter(f => f && f.n > 0 && f.d > 0), key,
+    () => fr(Math.max(1, ans.n + rand(-3, 3)), Math.max(2, ans.d + rand(-2, 2))));
+  return { choices:c.list.map(f => raw ? frac(f.n, f.d) : fhtml(f)), ans:c.ans };
+}
+
+// --- 도형 그림 (SVG) ---
+function fig(kind, L){
+  const st = 'fill="#fff4cc" stroke="#1d2740" stroke-width="2.5" stroke-linejoin="round"';
+  const dash = 'stroke="#e5484d" stroke-width="2" stroke-dasharray="5 4"';
+  const t = (x, y, s, a = 'middle') => `<text x="${x}" y="${y}" text-anchor="${a}" font-size="14" fill="#1d2740">${s}</text>`;
+  let g = '';
+  if (kind === 'rect') g = `<rect x="50" y="18" width="140" height="86" ${st}/>${t(120, 126, L[0])}${t(198, 66, L[1], 'start')}`;
+  if (kind === 'para') g = `<polygon points="80,18 210,18 170,104 40,104" ${st}/><line x1="80" y1="18" x2="80" y2="104" ${dash}/>${t(105, 126, L[0])}${t(86, 66, L[1], 'start')}${t(52, 56, L[2], 'end')}`;
+  if (kind === 'tri') g = `<polygon points="40,104 200,104 140,18" ${st}/><line x1="140" y1="18" x2="140" y2="104" ${dash}/>${t(120, 126, L[0])}${t(146, 70, L[1], 'start')}`;
+  if (kind === 'trap') g = `<polygon points="85,18 165,18 210,104 30,104" ${st}/><line x1="85" y1="18" x2="85" y2="104" ${dash}/>${t(125, 12, L[0])}${t(120, 126, L[1])}${t(91, 70, L[2], 'start')}`;
+  if (kind === 'rho') g = `<polygon points="120,8 200,64 120,120 40,64" ${st}/><line x1="40" y1="64" x2="200" y2="64" ${dash}/><line x1="120" y1="8" x2="120" y2="120" ${dash}/>${t(165, 58, L[0])}${t(126, 100, L[1], 'start')}`;
+  if (kind === 'reg'){
+    const n = L[0], pts = [];
+    for (let i = 0; i < n; i++){ const a = -Math.PI / 2 + Math.PI / n + i * 2 * Math.PI / n; pts.push([120 + Math.cos(a) * 52, 64 + Math.sin(a) * 52]); }
+    const [a, b] = [pts[0], pts[n - 1]];
+    g = `<polygon points="${pts.map(p => p.map(v => v.toFixed(1)).join(',')).join(' ')}" ${st}/>${t((a[0] + b[0]) / 2, Math.max(a[1], b[1]) + 20, L[1])}`;
+  }
+  return `<svg class="fig" viewBox="0 0 240 132" role="img" aria-label="도형 그림">${g}</svg>`;
+}
+
+const GEN = [
+  // 1. 자연수의 혼합 계산
+  () => {
+    const t = rand(0, 3); let ex, ans, wr, exp;
+    if (t === 0){
+      const b = rand(2, 9), c = rand(2, 9), a = rand(10, 40), d = rand(1, a);
+      ex = `${a} + ${b} × ${c} − ${d}`; ans = a + b * c - d; wr = [(a + b) * c - d, a + b * c + d, ans + 10, ans - b];
+      exp = `곱셈 먼저: ${b} × ${c} = ${b * c} → ${a} + ${b * c} − ${d} = ${ans}`;
+    } else if (t === 1){
+      const a = rand(2, 15), b = rand(2, 15), c = rand(2, 6), d = rand(1, (a + b) * c - 1);
+      ex = `(${a} + ${b}) × ${c} − ${d}`; ans = (a + b) * c - d; wr = [a + b * c - d, (a + b) * c + d, ans + c, ans - 1];
+      exp = `괄호 먼저: ${a} + ${b} = ${a + b} → ${a + b} × ${c} = ${(a + b) * c} → ${(a + b) * c} − ${d} = ${ans}`;
+    } else if (t === 2){
+      const b = rand(2, 9), d = rand(2, 5), c = d * rand(1, 4), m = b * c / d, a = m + rand(5, 40);
+      ex = `${a} − ${b} × ${c} ÷ ${d}`; ans = a - m; wr = [(a - b) * c / d, a - b * c, ans + d, a + m];
+      exp = `곱셈·나눗셈을 앞에서부터: ${b} × ${c} = ${b * c}, ${b * c} ÷ ${d} = ${m} → ${a} − ${m} = ${ans}`;
+    } else {
+      const b = rand(2, 9), q = rand(2, 9), a = b * q, c = rand(2, 9), d = rand(2, 9);
+      ex = `${a} ÷ ${b} + ${c} × ${d}`; ans = q + c * d; wr = [(q + c) * d, q + c + d, ans + b, ans - 2];
+      exp = `${a} ÷ ${b} = ${q}, ${c} × ${d} = ${c * d} → ${q} + ${c * d} = ${ans}`;
+    }
+    return { q:`다음 식을 계산하면?<div class="ex">${ex}</div>`, ...numQ(ans, wr), exp };
+  },
+  // 2. 약수와 배수
+  () => {
+    const t = rand(0, 3);
+    const cop = () => { let m, n; do { m = rand(2, 7); n = rand(2, 7); } while (m === n || gcd(m, n) !== 1); return [m, n]; };
+    if (t === 0){
+      const g = rand(2, 12), [m, n] = cop(), a = g * m, b = g * n;
+      return { q:`<b>${a}</b>와(과) <b>${b}</b>의 <u>최대공약수</u>는?`, ...numQ(g, [g * 2, g > 3 ? Math.floor(g / 2) : g + 2, g + 1, m * n]),
+        exp:`${a} = ${g} × ${m}, ${b} = ${g} × ${n} → 최대공약수는 ${g}` };
+    }
+    if (t === 1){
+      const g = rand(2, 6), [m, n] = cop(), a = g * m, b = g * n, ans = g * m * n;
+      return { q:`<b>${a}</b>와(과) <b>${b}</b>의 <u>최소공배수</u>는?`, ...numQ(ans, [a * b, ans * 2, g, a + b]),
+        exp:`최대공약수 ${g} × ${m} × ${n} = ${ans}` };
+    }
+    if (t === 2){
+      const n = pickOne([12, 16, 18, 20, 24, 28, 30, 32, 36, 40, 42, 45, 48]);
+      const divs = []; for (let i = 1; i <= n; i++) if (n % i === 0) divs.push(i);
+      return { q:`<b>${n}</b>의 약수는 모두 몇 개인가요?`, ...numQ(divs.length, [divs.length + 1, divs.length - 1, divs.length + 2, divs.length - 2], '개'),
+        exp:`${n}의 약수: ${divs.join(', ')} → ${divs.length}개` };
+    }
+    const k = rand(3, 9), ms = new Set();
+    while (ms.size < 3) ms.add(k * rand(3, 12));
+    const non = k * rand(3, 12) + rand(1, k - 1);
+    const list = shuffle([...ms, non]);
+    return { q:`다음 중 <b>${k}의 배수가 아닌</b> 것은?`, choices:list.map(String), ans:list.indexOf(non),
+      exp:`${non} ÷ ${k} = ${Math.floor(non / k)} … ${non % k} → 나누어떨어지지 않아요` };
+  },
+  // 3. 규칙과 대응
+  () => {
+    const k = rand(2, 6), c = rand(0, 5), n = rand(6, 15);
+    const rule = c ? `△ = □ × ${k} + ${c}` : `△ = □ × ${k}`;
+    const table = `<table class="tb"><tr><th>□</th>${[1, 2, 3, 4].map(x => `<td>${x}</td>`).join('')}</tr><tr><th>△</th>${[1, 2, 3, 4].map(x => `<td>${k * x + c}</td>`).join('')}</tr></table>`;
+    if (Math.random() < 0.5){
+      const ans = k * n + c;
+      return { q:`표를 보고, □가 <b>${n}</b>일 때 △의 값은?${table}`, ...numQ(ans, [k * n, ans + k, n + k + c, ans - 1]),
+        exp:`대응 관계: ${rule} → ${n} × ${k}${c ? ' + ' + c : ''} = ${ans}` };
+    }
+    const wrong = [`△ = □ + ${k + c}`, `△ = □ × ${k + c}`, c ? `△ = □ × ${c} + ${k}` : `△ = □ + ${k}`, `△ = □ × ${k} + ${c + 1}`];
+    const c4 = choose4(rule, wrong, String, () => `△ = □ × ${rand(2, 9)} + ${rand(1, 9)}`);
+    return { q:`□와 △ 사이의 대응 관계를 식으로 바르게 나타낸 것은?${table}`, choices:c4.list, ans:c4.ans,
+      exp:`□가 1씩 커질 때 △는 ${k}씩 커져요 → ${rule}` };
+  },
+  // 4. 약분과 통분
+  () => {
+    const t = rand(0, 2);
+    if (t === 0){
+      const b = rand(3, 12); let a; do { a = rand(1, b - 1); } while (gcd(a, b) !== 1);
+      const k = pickOne([2, 3, 4, 6]), part = k === 4 ? 2 : k === 6 ? pickOne([2, 3]) : 0;
+      const wr = [part ? { n:a * k / part, d:b * k / part } : null, { n:a, d:b * k }, { n:a * k, d:b }, a + 1 < b ? { n:a + 1, d:b } : { n:a, d:b + 1 }];
+      return { q:`${frac(a * k, b * k)} 을(를) <b>기약분수</b>로 나타내면?`, ...fracQ({ n:a, d:b }, wr, true),
+        exp:`분모와 분자를 최대공약수 ${k}(으)로 나누면 ${frac(a, b)}` };
+    }
+    if (t === 1){
+      let b, d; do { b = rand(2, 12); d = rand(2, 12); } while (b === d || b % d === 0 || d % b === 0);
+      const l = lcm(b, d);
+      return { q:`${frac(1, b)} 와(과) ${frac(1, d)} 을(를) 통분할 때, <b>가장 작은 공통분모</b>는?`, ...numQ(l, [b * d, l * 2, b + d, Math.max(b, d)]),
+        exp:`${b}와(과) ${d}의 최소공배수 → ${l}` };
+    }
+    const fs = [], keys = new Set();
+    while (fs.length < 4){
+      const d = rand(3, 12), n = rand(1, d - 1), f = fr(n, d), v = f.n / f.d;
+      if (![...keys].some(x => Math.abs(x - v) < 0.02)){ keys.add(v); fs.push(f); }
+    }
+    const best = fs.reduce((m, f) => f.n / f.d > m.n / m.d ? f : m);
+    const L = fs.reduce((l, f) => lcm(l, f.d), 1);
+    const expTxt = L <= 120 ? `통분하면 ${fs.map(f => frac(f.n * L / f.d, L)).join(', ')} → ${frac(best.n, best.d)} 이(가) 가장 커요`
+                            : `분자 ÷ 분모로 어림하면 ${fs.map(f => (f.n / f.d).toFixed(2)).join(', ')} → ${frac(best.n, best.d)} 이(가) 가장 커요`;
+    return { q:`다음 중 <b>가장 큰</b> 분수는?`, choices:fs.map(f => frac(f.n, f.d)), ans:fs.indexOf(best), exp:expTxt };
+  },
+  // 5. 분수의 덧셈과 뺄셈
+  () => {
+    let b, d; do { b = rand(2, 9); d = rand(2, 9); } while (b === d);
+    const a = rand(1, b - 1), c = rand(1, d - 1), L = lcm(b, d);
+    const A = a * L / b, C = c * L / d;
+    if (Math.random() < 0.5){
+      const ans = fr(a * d + c * b, b * d);
+      const wr = [fr(a + c, b + d), fadd(ans, fr(1, L)), ans.n / ans.d > 1 / L ? fsub(ans, fr(1, L)) : null, fr(a + c, L)];
+      return { q:`다음을 계산하면?<div class="ex">${frac(a, b)} + ${frac(c, d)}</div>`, ...fracQ(ans, wr),
+        exp:`통분: ${frac(A, L)} + ${frac(C, L)} = ${frac(A + C, L)}${fkey(ans) !== (A + C) + '/' + L || ans.n > ans.d ? ' = ' + fhtml(ans) : ''}` };
+    }
+    const P = rand(2, 5), Q = rand(1, P - 1);
+    const x = fr(P * b + a, b), y = fr(Q * d + c, d), ans = fsub(x, y);
+    const wr = [fr((P - Q) * Math.abs(a * d - c * b) + 0, b * d) , fadd(ans, fr(1, L)), fadd(ans, fr(1, 1)), ans.n / ans.d > 1 ? fsub(ans, fr(1, 1)) : null, fr(Math.abs(A - C) + (P - Q) * L, L)];
+    return { q:`다음을 계산하면?<div class="ex">${P}${frac(a, b)} − ${Q}${frac(c, d)}</div>`, ...fracQ(ans, wr),
+      exp:`통분: ${P}${frac(A, L)} − ${Q}${frac(C, L)} = ${fhtml(ans)}${A < C ? ' (자연수에서 1을 받아내려 계산)' : ''}` };
+  },
+  // 6. 다각형의 둘레와 넓이
+  () => {
+    const t = rand(0, 5), cm2 = ' cm²';
+    if (t === 0){
+      const w = rand(3, 15), h = rand(3, 12);
+      return { q:`직사각형의 <b>넓이</b>는?`, fig:fig('rect', [`${w} cm`, `${h} cm`]), ...numQ(w * h, [2 * (w + h), w * h / 2, w + h, w * h + w], cm2),
+        exp:`(가로) × (세로) = ${w} × ${h} = ${w * h} cm²` };
+    }
+    if (t === 1){
+      const b = rand(5, 14), h = rand(3, 10), s = h + rand(1, 4);
+      return { q:`평행사변형의 <b>넓이</b>는?`, fig:fig('para', [`${b} cm`, `${h} cm`, `${s} cm`]), ...numQ(b * h, [b * s, b * h / 2, 2 * (b + s), b * h + b], cm2),
+        exp:`(밑변) × (높이) = ${b} × ${h} = ${b * h} cm² (빗변 ${s} cm는 높이가 아니에요)` };
+    }
+    if (t === 2){
+      let b, h; do { b = rand(4, 16); h = rand(3, 12); } while ((b * h) % 2);
+      return { q:`삼각형의 <b>넓이</b>는?`, fig:fig('tri', [`${b} cm`, `${h} cm`]), ...numQ(b * h / 2, [b * h, b * h / 2 + b, b + h, b * h / 2 - h], cm2),
+        exp:`(밑변) × (높이) ÷ 2 = ${b} × ${h} ÷ 2 = ${b * h / 2} cm²` };
+    }
+    if (t === 3){
+      let a, c, h; do { a = rand(3, 9); c = a + rand(2, 8); h = rand(3, 10); } while (((a + c) * h) % 2);
+      const ans = (a + c) * h / 2;
+      return { q:`사다리꼴의 <b>넓이</b>는?`, fig:fig('trap', [`${a} cm`, `${c} cm`, `${h} cm`]), ...numQ(ans, [(a + c) * h, c * h, a * h, ans + h], cm2),
+        exp:`(윗변 + 아랫변) × (높이) ÷ 2 = (${a} + ${c}) × ${h} ÷ 2 = ${ans} cm²` };
+    }
+    if (t === 4){
+      let p, q; do { p = rand(4, 16); q = rand(4, 14); } while ((p * q) % 2 || p === q);
+      return { q:`마름모의 <b>넓이</b>는?`, fig:fig('rho', [`${p} cm`, `${q} cm`]), ...numQ(p * q / 2, [p * q, p + q, p * q / 2 + p, 2 * (p + q)], cm2),
+        exp:`(한 대각선) × (다른 대각선) ÷ 2 = ${p} × ${q} ÷ 2 = ${p * q / 2} cm²` };
+    }
+    const [n, nm] = pickOne([[3, '정삼각형'], [4, '정사각형'], [5, '정오각형'], [6, '정육각형'], [8, '정팔각형']]), s = rand(3, 15);
+    return { q:`한 변이 ${s} cm인 <b>${nm}</b>의 <b>둘레</b>는?`, fig:fig('reg', [n, `${s} cm`]), ...numQ(n * s, [(n - 1) * s, (n + 1) * s, s * s, n * s + n], ' cm'),
+      exp:`${nm}은 변이 ${n}개이고 길이가 모두 같아요 → ${s} × ${n} = ${n * s} cm` };
+  },
+];
+function makeQuestion(){
+  const u = rand(0, GEN.length - 1);
+  return { unit:u, ...GEN[u]() };
+}
+
+
+// ===================== 게임 상태 =====================
+let G;
+function newGame(){
+  G = {
+    time:0, kills:0, over:false, paused:false, modal:false,
+    level:1, exp:0, pending:0,
+    player:{ x:0, y:0, r:15, hp:100, inv:0, face:1, hurt:0 },
+    abil:{ pencil:1 },                 // 보유 능력: id -> 레벨
+    evo:{},                            // 진화한 무기: id -> true
+    quiz:{ total:0, correct:0, unit:UNITS.map(() => [0, 0]) },
+    chests:[], nextBoss:BOSS_EVERY, banner:null,
+    pencilT:0, auraT:0, orbA:0,
+    enemies:[], bullets:[], gems:[], fx:[], spawnT:0,
+  };
+  G.player.hp = stat().maxHp;
+  renderOwned();
+}
+const lv = id => G.abil[id] || 0;
+// 패시브를 반영한 현재 스탯
+function stat(){
+  return {
+    speed: 165 * (1 + 0.08 * lv('shoes')),
+    maxHp: 100 + 20 * lv('milk'),
+    cdMul: Math.pow(0.93, lv('sharpener')),
+    area:  1 + 0.10 * lv('magnifier'),
+    pickup: 60 * (1 + 0.25 * lv('magnifier')),
+  };
+}
+const S = (id, key) => G.evo[id] ? ABILITIES[id].evo.stats[key] : ABILITIES[id].stats[key][lv(id) - 1];
+const canEvolve = id => ABILITIES[id].evo && !G.evo[id] && lv(id) >= MAX_ABILITY_LV && lv(ABILITIES[id].pair) >= MAX_ABILITY_LV;
+
+// ===================== 입력 =====================
+const keys = {};
+let hot = [];                         // 숫자키 단축키 (카드·보기 선택)
+addEventListener('keydown', e => {
+  keys[e.key.toLowerCase()] = true;
+  if ((e.key === 'Escape' || e.key.toLowerCase() === 'p') && G && !G.over && !G.modal) togglePause();
+  if (/^[1-4]$/.test(e.key) && hot[+e.key - 1]) hot[+e.key - 1]();
+  if (e.key.startsWith('Arrow')) e.preventDefault();
+});
+addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+
+const joy = { on:false, id:null, ox:0, oy:0, x:0, y:0 };
+cv.addEventListener('pointerdown', e => { joy.on = true; joy.id = e.pointerId; joy.ox = joy.x = e.clientX; joy.oy = joy.y = e.clientY; });
+addEventListener('pointermove', e => { if (joy.on && e.pointerId === joy.id){ joy.x = e.clientX; joy.y = e.clientY; } });
+const endJoy = e => { if (e.pointerId === joy.id) joy.on = false; };
+addEventListener('pointerup', endJoy); addEventListener('pointercancel', endJoy);
+
+function inputDir(){
+  let dx = 0, dy = 0;
+  if (keys['a'] || keys['arrowleft'])  dx -= 1;
+  if (keys['d'] || keys['arrowright']) dx += 1;
+  if (keys['w'] || keys['arrowup'])    dy -= 1;
+  if (keys['s'] || keys['arrowdown'])  dy += 1;
+  if (joy.on){
+    const jx = joy.x - joy.ox, jy = joy.y - joy.oy, d = Math.hypot(jx, jy);
+    if (d > 8){ const k = Math.min(1, d / 50); dx += jx / d * k; dy += jy / d * k; }
+  }
+  const len = Math.hypot(dx, dy);
+  if (len > 1){ dx /= len; dy /= len; }
+  return { dx, dy };
+}
+
+// ===================== 생성 / 공격 =====================
+function spawnBoss(){
+  const p = G.player, t = ENEMY_TYPES.boss, a = Math.random() * 6.28, dist = Math.hypot(W, H) / 2 + 60;
+  const hp = t.hp * (1 + G.time / 150);
+  G.enemies.push({ type:'boss', x:p.x + Math.cos(a) * dist, y:p.y + Math.sin(a) * dist, r:t.r, hp, maxHp:hp,
+    speed:t.speed, dmg:t.dmg, hit:0, kx:0, ky:0, wob:0, orbHit:0, slow:0, dead:false });
+  G.banner = { text:'대왕 괴물 등장!', t:2.5 };
+}
+function spawnEnemy(){
+  const p = G.player;
+  const pool = Object.keys(ENEMY_TYPES).filter(k => G.time >= ENEMY_TYPES[k].from);
+  let key = pool[0];
+  const roll = Math.random();
+  if (pool.includes('times') && roll < 0.15) key = 'times';
+  else if (pool.includes('minus') && roll < 0.45) key = 'minus';
+  const t = ENEMY_TYPES[key];
+  const ang = Math.random() * Math.PI * 2;
+  const dist = Math.hypot(W, H) / 2 + 40;
+  const hpScale = 1 + G.time / 120;
+  G.enemies.push({
+    type:key, x:p.x + Math.cos(ang) * dist, y:p.y + Math.sin(ang) * dist,
+    r:t.r, hp:t.hp * hpScale, maxHp:t.hp * hpScale, speed:t.speed, dmg:t.dmg,
+    hit:0, kx:0, ky:0, wob:Math.random() * 6.28, orbHit:0, slow:0, dead:false,
+  });
+}
+
+// 모든 대미지는 이 함수를 거침
+function hurtEnemy(e, dmg, kx, ky){
+  if (e.dead) return;
+  const kb = e.type === 'boss' ? 0.12 : 1;
+  e.hp -= dmg; e.hit = 0.1; e.kx += kx * kb; e.ky += ky * kb;
+  if (G.fx.length < 260) addText(e.x, e.y - e.r, Math.round(dmg), '#1d2740');
+  if (e.hp <= 0){ e.dead = true; killEnemy(e); }
+}
+
+function firePencil(){
+  const p = G.player;
+  let best = null, bd = 520 * 520;
+  for (const e of G.enemies){
+    const d = (e.x - p.x) ** 2 + (e.y - p.y) ** 2;
+    if (d < bd){ bd = d; best = e; }
+  }
+  if (!best) return false;
+  const base = Math.atan2(best.y - p.y, best.x - p.x), n = S('pencil','count');
+  for (let i = 0; i < n; i++){
+    const a = base + (i - (n - 1) / 2) * 0.18;
+    G.bullets.push({ x:p.x, y:p.y, vx:Math.cos(a) * 430, vy:Math.sin(a) * 430, a, r:5, life:1.4,
+      dmg:S('pencil','dmg'), pierce:S('pencil','pierce'), hits:[] });
+  }
+  return true;
+}
+
+// ===================== 업데이트 =====================
+function update(dt){
+  const p = G.player, st = stat();
+  G.time += dt;
+
+  const { dx, dy } = inputDir();
+  p.x += dx * st.speed * dt; p.y += dy * st.speed * dt;
+  if (dx) p.face = Math.sign(dx);
+  inputMoving = !!(dx || dy);
+  p.inv = Math.max(0, p.inv - dt); p.hurt = Math.max(0, p.hurt - dt);
+
+  // 몬스터 생성
+  G.spawnT -= dt;
+  if (G.spawnT <= 0){
+    const interval = Math.max(0.18, 1.1 - G.time * 0.008);
+    const batch = 1 + Math.floor(G.time / 45);
+    for (let i = 0; i < batch && G.enemies.length < 350; i++) spawnEnemy();
+    G.spawnT = interval;
+  }
+  if (G.time >= G.nextBoss){ spawnBoss(); G.nextBoss += BOSS_EVERY; }
+  if (G.banner && (G.banner.t -= dt) <= 0) G.banner = null;
+
+  // --- 액티브 능력 ---
+  if (lv('pencil')){
+    G.pencilT -= dt;
+    if (G.pencilT <= 0) G.pencilT = firePencil() ? S('pencil','cd') * st.cdMul : 0.1;
+  }
+  if (lv('compass')){
+    G.auraT -= dt;
+    if (G.auraT <= 0){
+      G.auraT = 0.5 * st.cdMul;
+      const R = S('compass','radius') * st.area;
+      for (const e of G.enemies){
+        const d = Math.hypot(e.x - p.x, e.y - p.y);
+        if (d < R + e.r){
+          hurtEnemy(e, S('compass','dmg'), (e.x - p.x) / (d || 1) * 40, (e.y - p.y) / (d || 1) * 40);
+          if (G.evo.compass) e.slow = 0.6;
+        }
+      }
+    }
+  }
+  const orbs = [];
+  if (lv('protractor')){
+    G.orbA += S('protractor','spin') * dt;
+    const n = S('protractor','count'), R = (G.evo.protractor ? 92 : 72) * st.area;
+    for (let i = 0; i < n; i++){
+      const a = G.orbA + i * Math.PI * 2 / n;
+      orbs.push({ x:p.x + Math.cos(a) * R, y:p.y + Math.sin(a) * R, a });
+    }
+    G.orbs = orbs;
+  } else G.orbs = [];
+
+  // 몬스터 이동 + 충돌
+  const far = Math.hypot(W, H) * 0.9;
+  for (const e of G.enemies){
+    const ex = p.x - e.x, ey = p.y - e.y, d = Math.hypot(ex, ey) || 1;
+    const sp = e.speed * (e.slow > 0 ? 0.5 : 1); e.slow = Math.max(0, e.slow - dt);
+    e.x += (ex / d * sp + e.kx) * dt;
+    e.y += (ey / d * sp + e.ky) * dt;
+    e.kx *= 0.85; e.ky *= 0.85;
+    e.hit = Math.max(0, e.hit - dt); e.wob += dt * 6; e.orbHit = Math.max(0, e.orbHit - dt);
+    if (d > far){ e.x = p.x + ex / d * (far * 0.6); e.y = p.y + ey / d * (far * 0.6); }
+
+    for (const o of orbs){
+      if (e.orbHit <= 0 && (e.x - o.x) ** 2 + (e.y - o.y) ** 2 < (e.r + 14) ** 2){
+        e.orbHit = 0.4;
+        hurtEnemy(e, S('protractor','dmg'), -ex / d * 120, -ey / d * 120);
+      }
+    }
+
+    if (d < e.r + p.r){
+      if (p.inv <= 0){
+        p.hp -= e.dmg; p.inv = 0.5; p.hurt = 0.25;
+        addText(p.x, p.y - 24, '-' + e.dmg, '#e5484d');
+        if (p.hp <= 0){ p.hp = 0; gameOver(); return; }
+      }
+      const push = (e.r + p.r - d);
+      e.x -= ex / d * push; e.y -= ey / d * push;
+    }
+  }
+
+  // 몬스터끼리 분리
+  const es = G.enemies;
+  for (let i = 0; i < es.length; i++){
+    const a = es[i];
+    for (let j = i + 1; j < Math.min(es.length, i + 12); j++){
+      const b = es[j], ox = b.x - a.x, oy = b.y - a.y, rr = a.r + b.r, d2 = ox * ox + oy * oy;
+      if (d2 < rr * rr && d2 > 0.01){
+        const d = Math.sqrt(d2), m = (rr - d) / 2;
+        a.x -= ox / d * m; a.y -= oy / d * m; b.x += ox / d * m; b.y += oy / d * m;
+      }
+    }
+  }
+
+  // 탄환
+  for (const b of G.bullets){
+    b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
+    for (const e of G.enemies){
+      if (e.dead || b.hits.includes(e)) continue;
+      if ((e.x - b.x) ** 2 + (e.y - b.y) ** 2 < (e.r + b.r) ** 2){
+        b.hits.push(e);
+        hurtEnemy(e, b.dmg, Math.cos(b.a) * 160, Math.sin(b.a) * 160);
+        if (b.pierce-- <= 0){ b.life = 0; break; }
+      }
+    }
+  }
+  G.bullets = G.bullets.filter(b => b.life > 0);
+  G.enemies = G.enemies.filter(e => !e.dead);
+
+  // 보석: 범위 안이면 끌려옴, 닿으면 획득
+  for (const g of G.gems){
+    const gx = p.x - g.x, gy = p.y - g.y, d = Math.hypot(gx, gy) || 1;
+    if (d < st.pickup || g.pull){ g.pull = true; const sp = 320 + (g.sp = (g.sp || 0) + dt * 500); g.x += gx / d * sp * dt; g.y += gy / d * sp * dt; }
+    if (d < p.r + 6){ g.got = true; gainExp(g.v); }
+  }
+  G.gems = G.gems.filter(g => !g.got);
+
+  // 보물상자
+  for (const c of G.chests){
+    if (Math.hypot(p.x - c.x, p.y - c.y) < p.r + 18){ c.got = true; openChest(); break; }
+  }
+  G.chests = G.chests.filter(c => !c.got);
+  if (G.modal) return;
+
+  for (const f of G.fx){ f.t -= dt; f.y += (f.vy || 0) * dt; f.x += (f.vx || 0) * dt; }
+  G.fx = G.fx.filter(f => f.t > 0);
+
+  if (G.pending > 0 && !G.modal) openLevelUp();
+}
+
+function killEnemy(e){
+  G.kills++;
+  const c = ENEMY_TYPES[e.type].color;
+  for (let i = 0; i < 6; i++){
+    const a = Math.random() * 6.28, s = 60 + Math.random() * 90;
+    G.fx.push({ kind:'dot', x:e.x, y:e.y, vx:Math.cos(a) * s, vy:Math.sin(a) * s, t:0.35, max:0.35, c });
+  }
+  if (e.type === 'boss'){
+    G.chests.push({ x:e.x, y:e.y });
+    for (let i = 0; i < 6; i++) dropGem(e.x + rand(-30, 30), e.y + rand(-30, 30), 10);
+    G.banner = { text:'보물상자 등장!', t:2 };
+  } else dropGem(e.x, e.y, ENEMY_TYPES[e.type].exp);
+}
+function dropGem(x, y, v){
+  // 보석이 너무 많으면 가장 오래된 보석에 합침 (성능)
+  if (G.gems.length >= 400){ G.gems[0].v += v; return; }
+  G.gems.push({ x, y, v });
+}
+function gainExp(v){
+  if (G.level >= MAX_LEVEL) return;
+  G.exp += v;
+  while (G.level < MAX_LEVEL && G.exp >= expNeed(G.level)){
+    G.exp -= expNeed(G.level); G.level++; G.pending++;
+  }
+  if (G.level >= MAX_LEVEL) G.exp = 0;
+}
+function addText(x, y, s, c){ G.fx.push({ kind:'txt', x, y, vy:-40, t:0.6, max:0.6, s:String(s), c }); }
+
+// ===================== 레벨업 & 카드 =====================
+function makeOpt(id){
+  const A = ABILITIES[id];
+  if (canEvolve(id)) return { id, kind:'evo', type:'evo', name:A.evo.name, short:A.evo.short, lvTxt:'진화!',
+    tagline:`진화 · ${A.name} + ${ABILITIES[A.pair].name}`, desc:A.evo.desc };
+  const cur = lv(id), pairName = A.pair ? ABILITIES[A.pair].name : PAIR_OF[id] ? ABILITIES[PAIR_OF[id]].name : '';
+  return { id, kind:'up', type:A.type, name:A.name, short:A.short,
+    lvTxt: cur === 0 ? 'NEW!' : `Lv.${cur} → ${cur + 1}${cur + 1 === MAX_ABILITY_LV ? ' (MAX)' : ''}`,
+    tagline: (A.type === 'active' ? '무기' : '강화') + (pairName ? ` · 짝꿍: ${pairName}` : ''), desc:A.desc[cur] };
+}
+function pickOptions(){
+  const evo = Object.keys(ABILITIES).filter(canEvolve);
+  const pool = shuffle(Object.keys(ABILITIES).filter(id => lv(id) < MAX_ABILITY_LV && !G.evo[id]));
+  const ids = [...evo.slice(0, 1), ...pool].slice(0, 3);
+  const opts = ids.map(makeOpt);
+  if (opts.length < 3) opts.push({ id:'heal', kind:'heal', type:'heal', name:'급식 간식', short:'식', lvTxt:'', tagline:'회복', desc:'체력 30 회복' });
+  return opts;
+}
+function openLevelUp(){
+  G.modal = true; joy.on = false;
+  const opts = pickOptions();
+  showPanel(`<span class="tag">LEVEL UP!</span><h1>Lv.${G.level - G.pending + 1}</h1>
+    <p>능력을 하나 고르면 수학 문제가 나와요</p>
+    <div class="cards">${opts.map((o, i) => `<button class="card ${o.kind === 'evo' ? 'evo' : ''}" data-i="${i}"><span class="badge ${o.type}">${o.short}</span>
+        <span class="nm">${o.name}<span class="lv">${o.lvTxt}</span></span>
+        <span><span class="kind">${o.tagline}</span><br>${o.desc}</span></button>`).join('')}</div>`);
+  hot = opts.map(o => () => chooseCard(o));
+  panel.querySelectorAll('.card').forEach(b => b.onclick = hot[+b.dataset.i]);
+}
+function chooseCard(opt){ openQuiz(opt, false); }
+
+// ---- 수학 문제 팝업 ----
+const WRONG_PENALTY = 10;
+function openQuiz(opt, retried){
+  const Q = makeQuestion();
+  showPanel(`<span class="tag">수학 문제 · ${UNITS[Q.unit]}</span><br>
+    <span class="pick"><span class="badge ${opt.type}">${opt.short}</span>${opt.name} ${opt.lvTxt}</span>
+    <div class="qtext">${Q.q}</div>${Q.fig || ''}
+    <div class="choices">${Q.choices.map((c, i) => `<button class="ch" data-i="${i}"><span class="num">${i + 1}</span>${c}</button>`).join('')}</div>
+    <div id="fb"></div>`);
+  let done = false;
+  const answer = i => {
+    if (done) return; done = true; hot = [];
+    const ok = i === Q.ans, rec = G.quiz.unit[Q.unit];
+    G.quiz.total++; rec[1]++; if (ok){ G.quiz.correct++; rec[0]++; }
+    panel.querySelectorAll('.ch').forEach((b, k) => { b.disabled = true; if (k === Q.ans) b.classList.add('ok'); else if (k === i) b.classList.add('no'); });
+    const fb = document.getElementById('fb');
+    if (ok){
+      applyOption(opt);
+      const verb = opt.kind === 'evo' ? '진화했어요!' : opt.kind === 'heal' ? '체력을 회복했어요!' : opt.lvTxt === 'NEW!' ? '획득!' : '강화!';
+      fb.className = 'fb ok';
+      fb.innerHTML = `<b>정답! ${opt.name} ${verb}</b><div class="exp">${Q.exp}</div><div class="btns"><button class="btn" id="goBtn">계속하기</button></div>`;
+      document.getElementById('goBtn').onclick = finishChoice;
+    } else {
+      const p = G.player;
+      p.hp = Math.max(1, p.hp - WRONG_PENALTY); p.hurt = 0.4;
+      fb.className = 'fb no';
+      fb.innerHTML = `<b>아쉬워요! 정답은 ${Q.ans + 1}번</b>체력 −${WRONG_PENALTY}, 능력은 받지 못했어요.
+        <div class="exp">${Q.exp}</div>
+        <div class="btns">${retried ? '' : '<button class="btn" id="retryBtn">다른 문제로 한 번 더!</button>'}
+        <button class="btn sub" id="goBtn">넘어가기</button></div>`;
+      if (!retried) document.getElementById('retryBtn').onclick = () => openQuiz(opt, true);
+      document.getElementById('goBtn').onclick = finishChoice;
+    }
+    (document.getElementById('retryBtn') || document.getElementById('goBtn')).focus();
+  };
+  hot = Q.choices.map((_, i) => () => answer(i));
+  panel.querySelectorAll('.ch').forEach(b => b.onclick = () => answer(+b.dataset.i));
+}
+function finishChoice(){
+  G.pending--; G.modal = false; hot = [];
+  if (G.pending > 0) openLevelUp();
+  else resume();
+}
+function resume(){ ov.hidden = true; last = performance.now(); }
+
+function applyOption(opt){
+  const p = G.player;
+  if (opt.kind === 'heal'){ p.hp = Math.min(stat().maxHp, p.hp + 30); return; }
+  if (opt.kind === 'evo'){ G.evo[opt.id] = true; G.banner = { text:`${opt.name} 진화!`, t:2 }; renderOwned(); return; }
+  const before = stat().maxHp;
+  G.abil[opt.id] = lv(opt.id) + 1;
+  const after = stat().maxHp;
+  if (after > before) p.hp += after - before;
+  renderOwned();
+}
+
+// ---- 보물상자 (보스 보상) ----
+function openChest(){
+  G.modal = true; joy.on = false;
+  const p = G.player, evo = Object.keys(ABILITIES).filter(canEvolve);
+  let title, body, badge;
+  if (evo.length){
+    const id = evo[0], A = ABILITIES[id];
+    G.evo[id] = true; renderOwned();
+    title = `${A.name} → ${A.evo.name}`; body = A.evo.desc; badge = `<span class="badge evo">${A.evo.short}</span>`;
+  } else {
+    const up = Object.keys(G.abil).filter(id => lv(id) < MAX_ABILITY_LV && !G.evo[id]);
+    if (up.length){
+      const id = pickOne(up); applyOption({ id, kind:'up' });
+      title = `${ABILITIES[id].name} Lv.${lv(id)}`; body = '보유한 능력이 한 단계 강해졌어요!'; badge = `<span class="badge ${ABILITIES[id].type}">${ABILITIES[id].short}</span>`;
+    } else { title = '체력 완전 회복'; body = '모든 능력이 최고 단계라 체력을 가득 채웠어요.'; badge = '<span class="badge heal">식</span>'; }
+    p.hp = stat().maxHp;
+  }
+  showPanel(`<span class="tag">보물상자!</span><h1>${evo.length ? '진화!' : '보상 획득'}</h1>
+    <div class="cards"><div class="card ${evo.length ? 'evo' : ''}" style="cursor:default">${badge}<span class="nm">${title}</span><span>${body}</span></div></div>
+    ${evo.length ? '' : '<p class="note">무기와 짝꿍 강화를 모두 MAX로 만들면 보물상자로 진화할 수 있어요</p>'}
+    <button class="btn" id="goBtn">계속하기</button>`);
+  const go = () => { G.modal = false; hot = []; resume(); };
+  document.getElementById('goBtn').onclick = go; document.getElementById('goBtn').focus();
+}
+function renderOwned(){
+  const ids = Object.keys(G.abil).sort((a, b) => (ABILITIES[a].type > ABILITIES[b].type ? 1 : -1));
+  document.getElementById('owned').innerHTML = ids.map(id => {
+    const a = ABILITIES[id];
+    if (G.evo[id]) return `<span class="own"><span class="badge evo">${a.evo.short}</span>${a.evo.name}</span>`;
+    return `<span class="own"><span class="badge ${a.type}">${a.short}</span>${G.abil[id] >= MAX_ABILITY_LV ? 'MAX' : 'Lv.' + G.abil[id]}</span>`;
+  }).join('');
+}
+
+
+// ===================== 동네 배경 =====================
+const BLOCK = 360, ROAD = 64;
+const ROOFS = ['#e5484d','#3d6fd9','#f59e3b','#8b5cf6','#2bb3a3','#d9577f'];
+function hash(x, y, k = 0){ const n = Math.sin(x * 127.1 + y * 311.7 + k * 74.7) * 43758.5453; return n - Math.floor(n); }
+function drawTree(x, y, r){
+  ctx.fillStyle = 'rgba(29,39,64,.18)';
+  ctx.beginPath(); ctx.ellipse(x + 4, y + r * 0.7, r, r * 0.45, 0, 0, 6.28); ctx.fill();
+  ctx.fillStyle = '#3f9a4e'; ctx.strokeStyle = '#1d2740'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, 6.28); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#62bd63';
+  ctx.beginPath(); ctx.arc(x - r * 0.25, y - r * 0.25, r * 0.55, 0, 6.28); ctx.fill();
+}
+function drawHouse(x, y, w, h, c){
+  ctx.fillStyle = 'rgba(29,39,64,.2)'; ctx.fillRect(x + 7, y + 7, w, h);
+  ctx.fillStyle = c; ctx.strokeStyle = '#1d2740'; ctx.lineWidth = 2.5;
+  ctx.fillRect(x, y, w, h); ctx.strokeRect(x, y, w, h);
+  ctx.fillStyle = 'rgba(0,0,0,.16)'; ctx.fillRect(x, y + h / 2, w, h / 2);       // 지붕 그늘면
+  ctx.strokeStyle = 'rgba(29,39,64,.35)'; ctx.lineWidth = 1;
+  for (let k = 1; k < 6; k++){ const yy = y + k * h / 6; ctx.beginPath(); ctx.moveTo(x, yy); ctx.lineTo(x + w, yy); ctx.stroke(); } // 기와 줄
+  ctx.strokeStyle = '#1d2740'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(x, y + h / 2); ctx.lineTo(x + w, y + h / 2); ctx.stroke(); // 용마루
+  ctx.fillStyle = '#9aa3b5'; ctx.strokeStyle = '#1d2740'; ctx.lineWidth = 1.5;
+  ctx.fillRect(x + w * 0.72, y + h * 0.12, 10, 12); ctx.strokeRect(x + w * 0.72, y + h * 0.12, 10, 12); // 굴뚝
+}
+function drawTown(camX, camY){
+  ctx.fillStyle = '#c9c4bb'; ctx.fillRect(camX, camY, W, H);   // 도로
+  const bx0 = Math.floor(camX / BLOCK) - 1, bx1 = Math.floor((camX + W) / BLOCK) + 1;
+  const by0 = Math.floor(camY / BLOCK) - 1, by1 = Math.floor((camY + H) / BLOCK) + 1;
+  for (let bx = bx0; bx <= bx1; bx++) for (let by = by0; by <= by1; by++){
+    const x0 = bx * BLOCK + ROAD / 2, y0 = by * BLOCK + ROAD / 2, S2 = BLOCK - ROAD;
+    // 중앙 차선
+    ctx.strokeStyle = '#fff6d6'; ctx.lineWidth = 3; ctx.setLineDash([16, 14]);
+    ctx.beginPath(); ctx.moveTo(bx * BLOCK, by * BLOCK); ctx.lineTo(bx * BLOCK + BLOCK, by * BLOCK);
+    ctx.moveTo(bx * BLOCK, by * BLOCK); ctx.lineTo(bx * BLOCK, by * BLOCK + BLOCK); ctx.stroke();
+    ctx.setLineDash([]);
+    // 인도
+    ctx.fillStyle = '#ebe3d2'; ctx.fillRect(x0 - 10, y0 - 10, S2 + 20, S2 + 20);
+    const h = hash(bx, by);
+    if (h < 0.16){
+      // 공원
+      ctx.fillStyle = '#9fd67a'; ctx.fillRect(x0, y0, S2, S2);
+      ctx.fillStyle = '#e8d6a8';
+      ctx.fillRect(x0 + S2 / 2 - 14, y0, 28, S2); ctx.fillRect(x0, y0 + S2 / 2 - 14, S2, 28);   // 산책로
+      ctx.fillStyle = '#7cc4f0'; ctx.strokeStyle = '#1d2740'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.ellipse(x0 + S2 * 0.25, y0 + S2 * 0.25, 52, 34, 0, 0, 6.28); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#f59e3b'; ctx.fillRect(x0 + S2 * 0.68, y0 + S2 * 0.66, 46, 14); ctx.strokeRect(x0 + S2 * 0.68, y0 + S2 * 0.66, 46, 14); // 벤치
+      drawTree(x0 + S2 * 0.8, y0 + S2 * 0.2, 22); drawTree(x0 + S2 * 0.2, y0 + S2 * 0.8, 24);
+      drawTree(x0 + S2 * 0.88, y0 + S2 * 0.42, 16);
+    } else {
+      // 주택가
+      ctx.fillStyle = '#b6e08c'; ctx.fillRect(x0, y0, S2, S2);
+      const two = hash(bx, by, 1) < 0.6;
+      const c1 = ROOFS[Math.floor(hash(bx, by, 2) * ROOFS.length)], c2 = ROOFS[Math.floor(hash(bx, by, 3) * ROOFS.length)];
+      if (two){
+        drawHouse(x0 + 22, y0 + 30, S2 / 2 - 44, 120, c1);
+        drawHouse(x0 + S2 / 2 + 22, y0 + 30, S2 / 2 - 44, 120, c2);
+        drawTree(x0 + 40, y0 + S2 - 50, 20); drawTree(x0 + S2 - 46, y0 + S2 - 46, 24);
+        ctx.fillStyle = '#e8d6a8'; ctx.fillRect(x0 + S2 / 2 - 12, y0 + 150, 24, S2 - 150);   // 마당 길
+      } else {
+        drawHouse(x0 + 50, y0 + 46, S2 - 120, 140, c1);
+        drawTree(x0 + S2 - 40, y0 + 50, 22); drawTree(x0 + S2 - 46, y0 + S2 - 50, 18); drawTree(x0 + 44, y0 + S2 - 44, 22);
+        ctx.fillStyle = '#e5484d'; ctx.beginPath(); ctx.arc(x0 + S2 * 0.45, y0 + S2 - 40, 5, 0, 6.28); ctx.arc(x0 + S2 * 0.5, y0 + S2 - 46, 5, 0, 6.28); ctx.fill(); // 꽃
+      }
+      // 담장
+      ctx.strokeStyle = '#a0754d'; ctx.lineWidth = 4; ctx.setLineDash([10, 5]);
+      ctx.strokeRect(x0 + 2, y0 + 2, S2 - 4, S2 - 4); ctx.setLineDash([]);
+    }
+  }
+}
+
+// ===================== 괴물 그리기 =====================
+function eye(x, y, r, tx, ty){
+  ctx.fillStyle = '#fff'; ctx.strokeStyle = '#1d2740'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, 6.28); ctx.fill(); ctx.stroke();
+  const a = Math.atan2(ty - y, tx - x);
+  ctx.fillStyle = '#1d2740'; ctx.beginPath(); ctx.arc(x + Math.cos(a) * r * 0.4, y + Math.sin(a) * r * 0.4, r * 0.5, 0, 6.28); ctx.fill();
+}
+function drawMonster(e, p){
+  const t = ENEMY_TYPES[e.type], flash = e.hit > 0, x = e.x, r = e.r;
+  const bob = Math.sin(e.wob) * 1.5, y = e.y + bob;
+  ctx.fillStyle = 'rgba(29,39,64,.2)';
+  ctx.beginPath(); ctx.ellipse(x, e.y + r * 0.95, r * 0.85, r * 0.3, 0, 0, 6.28); ctx.fill();
+  ctx.strokeStyle = '#1d2740'; ctx.lineWidth = 2.5;
+  ctx.fillStyle = flash ? '#ffffff' : t.color;
+  if (e.type === 'zero'){
+    // 슬라임: 말랑한 물방울 몸
+    const sq = 1 + Math.sin(e.wob) * 0.08;
+    ctx.beginPath();
+    ctx.moveTo(x - r * sq, y + r * 0.8);
+    ctx.quadraticCurveTo(x - r * sq * 1.1, y - r * 1.2 / sq, x, y - r * 1.1 / sq);
+    ctx.quadraticCurveTo(x + r * sq * 1.1, y - r * 1.2 / sq, x + r * sq, y + r * 0.8);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.beginPath(); ctx.ellipse(x - r * 0.45, y - r * 0.5, r * 0.18, r * 0.28, -0.5, 0, 6.28); ctx.fill();
+    eye(x - r * 0.35, y - r * 0.15, r * 0.26, p.x, p.y); eye(x + r * 0.35, y - r * 0.15, r * 0.26, p.x, p.y);
+  } else if (e.type === 'minus'){
+    // 외눈 박쥐: 퍼덕이는 날개 + 큰 눈 하나
+    const f = Math.sin(e.wob * 2.5) * r * 0.5;
+    for (const s of [-1, 1]){
+      ctx.beginPath(); ctx.moveTo(x + s * r * 0.6, y - r * 0.2);
+      ctx.lineTo(x + s * r * 2.0, y - r * 0.6 - f); ctx.lineTo(x + s * r * 1.6, y + r * 0.3 - f * 0.3);
+      ctx.lineTo(x + s * r * 1.1, y + r * 0.1); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 6.28); ctx.fill(); ctx.stroke();
+    eye(x, y - r * 0.1, r * 0.55, p.x, p.y);
+    ctx.fillStyle = '#fff'; ctx.beginPath();
+    ctx.moveTo(x - r * 0.35, y + r * 0.55); ctx.lineTo(x - r * 0.2, y + r * 0.9); ctx.lineTo(x - r * 0.05, y + r * 0.55);
+    ctx.moveTo(x + r * 0.05, y + r * 0.55); ctx.lineTo(x + r * 0.2, y + r * 0.9); ctx.lineTo(x + r * 0.35, y + r * 0.55); ctx.fill();
+  } else {
+    // 뿔 괴물: 뿔 두 개, 이빨, 큰 몸집
+    ctx.fillStyle = flash ? '#ffffff' : '#fff1c9';
+    for (const s of [-1, 1]){
+      ctx.beginPath(); ctx.moveTo(x + s * r * 0.35, y - r * 0.8); ctx.lineTo(x + s * r * 0.75, y - r * 1.55); ctx.lineTo(x + s * r * 0.8, y - r * 0.55); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+    ctx.fillStyle = flash ? '#ffffff' : t.color;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 6.28); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(0,0,0,.12)'; ctx.beginPath(); ctx.arc(x, y + r * 0.25, r * 0.75, 0, Math.PI); ctx.fill();
+    eye(x - r * 0.38, y - r * 0.25, r * 0.22, p.x, p.y); eye(x + r * 0.38, y - r * 0.25, r * 0.22, p.x, p.y);
+    ctx.strokeStyle = '#1d2740'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(x - r * 0.65, y - r * 0.6); ctx.lineTo(x - r * 0.15, y - r * 0.4); ctx.moveTo(x + r * 0.65, y - r * 0.6); ctx.lineTo(x + r * 0.15, y - r * 0.4); ctx.stroke();
+    ctx.fillStyle = '#1d2740'; ctx.beginPath(); ctx.ellipse(x, y + r * 0.35, r * 0.5, r * 0.22, 0, 0, 6.28); ctx.fill();
+    ctx.fillStyle = '#fff';
+    for (let k = -1; k <= 1; k += 2){ ctx.beginPath(); ctx.moveTo(x + k * r * 0.3 - 3, y + r * 0.17); ctx.lineTo(x + k * r * 0.3, y + r * 0.38); ctx.lineTo(x + k * r * 0.3 + 3, y + r * 0.17); ctx.fill(); }
+  }
+  if (e.type === 'boss'){
+    ctx.fillStyle = '#f0b429'; ctx.strokeStyle = '#1d2740'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(x - r * 0.45, y - r * 0.95); ctx.lineTo(x - r * 0.45, y - r * 1.45); ctx.lineTo(x - r * 0.2, y - r * 1.2);
+    ctx.lineTo(x, y - r * 1.55); ctx.lineTo(x + r * 0.2, y - r * 1.2); ctx.lineTo(x + r * 0.45, y - r * 1.45); ctx.lineTo(x + r * 0.45, y - r * 0.95); ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
+  // 배에 붙은 수학 기호
+  ctx.fillStyle = flash ? t.color : 'rgba(255,255,255,.9)';
+  ctx.font = `${Math.round(r * 0.6)}px Jua, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  if (e.type !== 'times' && e.type !== 'boss') ctx.fillText(t.label, x, y + r * 0.5);
+  else ctx.fillText(t.label, x, y + r * 0.78);
+  if (e.hp < e.maxHp){
+    ctx.fillStyle = '#1d2740'; ctx.fillRect(x - r, e.y + r + 6, r * 2, 4);
+    ctx.fillStyle = '#e5484d'; ctx.fillRect(x - r, e.y + r + 6, r * 2 * Math.max(0, e.hp / e.maxHp), 4);
+  }
+}
+
+// ===================== 주인공 '수리' =====================
+function drawHero(p){
+  const x = p.x, y = p.y, f = p.face, step = Math.sin(G.time * 14) * (inputMoving ? 2 : 0);
+  ctx.fillStyle = 'rgba(29,39,64,.22)';
+  ctx.beginPath(); ctx.ellipse(x, y + 17, 13, 5, 0, 0, 6.28); ctx.fill();
+  ctx.strokeStyle = '#1d2740'; ctx.lineWidth = 2.5;
+  // 다리
+  ctx.fillStyle = '#1d2740';
+  ctx.fillRect(x - 6, y + 9 + step, 4, 7); ctx.fillRect(x + 2, y + 9 - step, 4, 7);
+  // 책가방 (몸 뒤쪽)
+  ctx.fillStyle = '#e5484d';
+  ctx.fillRect(x - f * 13 - 5, y - 1, 10, 13); ctx.strokeRect(x - f * 13 - 5, y - 1, 10, 13);
+  // 몸통
+  ctx.fillStyle = p.hurt > 0 ? '#ffb3b5' : '#3d6fd9';
+  ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - 9, y - 1, 18, 13, 5) : ctx.rect(x - 9, y - 1, 18, 13); ctx.fill(); ctx.stroke();
+  // 얼굴
+  ctx.fillStyle = '#ffdcb8';
+  ctx.beginPath(); ctx.arc(x, y - 9, 11, 0, 6.28); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#1d2740';
+  ctx.beginPath(); ctx.arc(x + f * 3 - 4, y - 8, 1.8, 0, 6.28); ctx.arc(x + f * 3 + 4, y - 8, 1.8, 0, 6.28); ctx.fill();
+  ctx.fillStyle = 'rgba(229,72,77,.45)';
+  ctx.beginPath(); ctx.arc(x + f * 3 - 7, y - 4, 2.4, 0, 6.28); ctx.arc(x + f * 3 + 7, y - 4, 2.4, 0, 6.28); ctx.fill();
+  ctx.strokeStyle = '#1d2740'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(x + f * 3, y - 5, 2.5, 0.2, Math.PI - 0.2); ctx.stroke();
+  // 노란 벙거지 모자
+  ctx.lineWidth = 2.5; ctx.fillStyle = '#ffc93c';
+  ctx.beginPath(); ctx.ellipse(x, y - 14, 16, 4.5, 0, 0, 6.28); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(x, y - 15, 10, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = '#e5484d'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(x - 10, y - 16); ctx.lineTo(x + 10, y - 16); ctx.stroke();
+}
+let inputMoving = false;
+function drawChest(x, y){
+  ctx.fillStyle = 'rgba(29,39,64,.22)'; ctx.beginPath(); ctx.ellipse(x, y + 16, 20, 6, 0, 0, 6.28); ctx.fill();
+  ctx.strokeStyle = '#1d2740'; ctx.lineWidth = 2.5;
+  ctx.fillStyle = '#a0632b'; ctx.fillRect(x - 18, y - 4, 36, 18); ctx.strokeRect(x - 18, y - 4, 36, 18);
+  ctx.fillStyle = '#c47a35'; ctx.beginPath(); ctx.moveTo(x - 18, y - 4); ctx.quadraticCurveTo(x, y - 22, x + 18, y - 4); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#f0b429'; ctx.fillRect(x - 3, y - 13, 6, 27); ctx.strokeRect(x - 3, y - 13, 6, 27);
+  ctx.fillRect(x - 5, y - 1, 10, 8); ctx.strokeRect(x - 5, y - 1, 10, 8);
+}
+
+// ===================== 렌더링 =====================
+const GEM_COLORS = v => v >= 10 ? '#e5484d' : v >= 3 ? '#7c4dcc' : '#3d6fd9';
+function render(){
+  const p = G.player, st = stat();
+  const camX = p.x - W / 2, camY = p.y - H / 2;
+
+  ctx.save(); ctx.translate(-camX, -camY);
+  drawTown(camX, camY);
+
+  // 컴퍼스 원
+  if (lv('compass')){
+    const R = S('compass','radius') * st.area;
+    ctx.fillStyle = G.evo.compass ? 'rgba(255,184,0,.26)' : 'rgba(255,201,60,.16)';
+    ctx.strokeStyle = G.evo.compass ? '#b7791f' : 'rgba(29,39,64,.55)'; ctx.lineWidth = G.evo.compass ? 3 : 2;
+    ctx.setLineDash([6, 6]); ctx.lineDashOffset = -G.time * 30;
+    ctx.beginPath(); ctx.arc(p.x, p.y, R, 0, 6.28); ctx.fill(); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // 보석
+  for (const g of G.gems){
+    const r = g.v >= 10 ? 8 : g.v >= 3 ? 6.5 : 5;
+    ctx.fillStyle = GEM_COLORS(g.v); ctx.strokeStyle = '#1d2740'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(g.x, g.y - r * 1.3); ctx.lineTo(g.x + r, g.y); ctx.lineTo(g.x, g.y + r * 1.3); ctx.lineTo(g.x - r, g.y); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.fillRect(g.x - r * 0.35, g.y - r * 0.6, 2, 2);
+  }
+
+  // 보물상자
+  for (const c of G.chests) drawChest(c.x, c.y + Math.sin(G.time * 4) * 3);
+
+  // 몬스터
+  for (const e of G.enemies) drawMonster(e, p);
+
+  // 연필 탄환
+  for (const b of G.bullets){
+    ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.a);
+    ctx.fillStyle = G.evo.pencil ? '#5b8def' : '#ffc93c'; ctx.strokeStyle = '#1d2740'; ctx.lineWidth = 1.5;
+    ctx.fillRect(-9, -3, 13, 6); ctx.strokeRect(-9, -3, 13, 6);
+    ctx.fillStyle = '#f3a1b4'; ctx.fillRect(-12, -3, 3, 6);
+    ctx.fillStyle = '#e9c9a0'; ctx.beginPath(); ctx.moveTo(4, -3); ctx.lineTo(10, 0); ctx.lineTo(4, 3); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+
+  // 각도기
+  for (const o of (G.orbs || [])){
+    ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(o.a + Math.PI / 2 + G.time * 4);
+    ctx.fillStyle = G.evo.protractor ? 'rgba(255,200,40,.9)' : 'rgba(125,200,255,.85)'; ctx.strokeStyle = '#1d2740'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0, 4, 14, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.lineWidth = 1;
+    for (let k = 1; k < 6; k++){ const a = Math.PI + k * Math.PI / 6; ctx.beginPath(); ctx.moveTo(Math.cos(a) * 14, 4 + Math.sin(a) * 14); ctx.lineTo(Math.cos(a) * 10, 4 + Math.sin(a) * 10); ctx.stroke(); }
+    ctx.restore();
+  }
+
+  // 플레이어 (수리)
+  const blink = p.inv > 0 && Math.floor(p.inv * 20) % 2 === 0;
+  if (!blink) drawHero(p);
+
+  for (const f of G.fx){
+    ctx.globalAlpha = Math.max(0, f.t / f.max);
+    if (f.kind === 'dot'){ ctx.fillStyle = f.c; ctx.beginPath(); ctx.arc(f.x, f.y, 3.5, 0, 6.28); ctx.fill(); }
+    else { ctx.fillStyle = f.c; ctx.font = '16px Jua, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(f.s, f.x, f.y); }
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+
+  // 화면 밖 보물상자 방향 표시
+  for (const c of G.chests){
+    const sx = c.x - camX, sy = c.y - camY;
+    if (sx < 0 || sx > W || sy < 0 || sy > H){
+      const a = Math.atan2(sy - H / 2, sx - W / 2), m = 34;
+      const ex = Math.min(W - m, Math.max(m, W / 2 + Math.cos(a) * W)), ey = Math.min(H - 60, Math.max(120, H / 2 + Math.sin(a) * H));
+      ctx.save(); ctx.translate(ex, ey); ctx.rotate(a);
+      ctx.fillStyle = '#f0b429'; ctx.strokeStyle = '#1d2740'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(-10, -12); ctx.lineTo(-10, 12); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+  }
+  // 보스 체력 바
+  const boss = G.enemies.find(e => e.type === 'boss');
+  if (boss){
+    const bw = Math.min(W - 40, 420), bx = (W - bw) / 2, by = 116;
+    ctx.fillStyle = '#fff'; ctx.strokeStyle = '#1d2740'; ctx.lineWidth = 2.5;
+    ctx.fillRect(bx, by, bw, 14); ctx.fillStyle = '#4a2f78'; ctx.fillRect(bx, by, bw * Math.max(0, boss.hp / boss.maxHp), 14); ctx.strokeRect(bx, by, bw, 14);
+    ctx.fillStyle = '#1d2740'; ctx.font = '13px Jua, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillText('대왕 괴물', W / 2, by + 30);
+  }
+  // 배너
+  if (G.banner){
+    ctx.globalAlpha = Math.min(1, G.banner.t);
+    ctx.font = '30px Jua, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 6; ctx.strokeStyle = '#1d2740'; ctx.strokeText(G.banner.text, W / 2, H * 0.32);
+    ctx.fillStyle = '#ffc93c'; ctx.fillText(G.banner.text, W / 2, H * 0.32);
+    ctx.globalAlpha = 1;
+  }
+
+  if (joy.on){
+    ctx.strokeStyle = 'rgba(29,39,64,.35)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(joy.ox, joy.oy, 50, 0, 6.28); ctx.stroke();
+    const jx = joy.x - joy.ox, jy = joy.y - joy.oy, d = Math.hypot(jx, jy), k = d > 50 ? 50 / d : 1;
+    ctx.fillStyle = 'rgba(29,39,64,.35)';
+    ctx.beginPath(); ctx.arc(joy.ox + jx * k, joy.oy + jy * k, 20, 0, 6.28); ctx.fill();
+  }
+}
+
+// ===================== HUD =====================
+const $ = id => document.getElementById(id);
+function fmt(t){ const m = Math.floor(t / 60), s = Math.floor(t % 60); return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0'); }
+let fpsAcc = 0, fpsN = 0, fps = 0;
+function hud(dt){
+  $('hpFill').style.width = (G.player.hp / stat().maxHp * 100) + '%';
+  $('timeTxt').textContent = fmt(G.time);
+  $('killTxt').textContent = '처치 ' + G.kills;
+  const need = expNeed(G.level);
+  const shownLv = G.level - G.pending;
+  $('expFill').style.width = (G.level >= MAX_LEVEL ? 100 : G.exp / need * 100) + '%';
+  $('expTxt').textContent = G.level >= MAX_LEVEL ? 'Lv.MAX' : `Lv.${shownLv}   ${G.exp} / ${need}`;
+  fpsAcc += dt; fpsN++;
+  if (fpsAcc > 0.5){ fps = Math.round(fpsN / fpsAcc); fpsAcc = 0; fpsN = 0; }
+  const q = G.quiz;
+  $('dbg').textContent = `수학 ${q.correct}/${q.total} · 다음 보스 ${fmt(Math.max(0, G.nextBoss - G.time))} · ${fps}fps`;
+}
+
+// ===================== 화면 전환 =====================
+const ov = $('ov'), panel = $('panel');
+function showPanel(html){ panel.innerHTML = html; ov.hidden = false; ov.scrollTop = 0; }
+function start(){ newGame(); ov.hidden = true; last = performance.now(); }
+function togglePause(){
+  if (!G || G.over || G.modal) return;
+  G.paused = !G.paused;
+  if (G.paused){
+    showPanel(`<span class="tag">일시정지</span><h1>잠깐 쉬어요</h1>
+      <div class="stat"><span>생존 ${fmt(G.time)}</span><span>Lv.${G.level}</span><span>처치 ${G.kills}</span></div>
+      ${quizReport()}
+      <button class="btn" id="resumeBtn">계속하기</button>`);
+    $('resumeBtn').onclick = togglePause;
+  } else { ov.hidden = true; last = performance.now(); }
+}
+function quizReport(){
+  const q = G.quiz;
+  if (!q.total) return '<p class="note">아직 푼 수학 문제가 없어요</p>';
+  return `<div class="stat"><span>수학 정답 ${q.correct} / ${q.total} (${Math.round(q.correct / q.total * 100)}%)</span></div>
+    <table class="units">${UNITS.map((u, i) => q.unit[i][1] ? `<tr><td>${u}</td><td>${q.unit[i][0]} / ${q.unit[i][1]}</td></tr>` : '').join('')}</table>`;
+}
+function gameOver(){
+  G.over = true; hot = [];
+  showPanel(`<span class="tag">GAME OVER</span><h1>다시 <b>도전!</b></h1>
+    <div class="stat"><span>생존 ${fmt(G.time)}</span><span>Lv.${G.level}</span><span>처치 ${G.kills}</span></div>
+    ${quizReport()}
+    <button class="btn" id="againBtn">다시 시작</button>`);
+  $('againBtn').onclick = start;
+}
+$('startBtn').onclick = start;
+$('pauseBtn').onclick = togglePause;
+document.addEventListener('visibilitychange', () => { if (document.hidden && G && !G.paused && !G.over && !G.modal) togglePause(); });
+
+// ===================== 메인 루프 =====================
+let last = performance.now();
+function loop(now){
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (G){
+    if (!G.paused && !G.over && !G.modal) update(dt);
+    render(); hud(dt);
+  } else {
+    ctx.fillStyle = '#c9c4bb'; ctx.fillRect(0, 0, W, H);
+  }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
